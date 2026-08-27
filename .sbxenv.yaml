@@ -32,6 +32,11 @@ kits:
   # target — you then get the same skills every time, and the same blind spots.
   - docker.io/dockersamples/simspace-authoring-kit:latest
 
+  # Other kits for the development environment - SSH, code signing, and code server
+  - git+https://github.com/docker/sbx-kits-contrib.git#dir=github-ssh
+  - git+https://github.com/docker/sbx-kits-contrib.git#dir=git-ssh-sign
+  - docker.io/sbx/code-server-kit:20260827-a2836a165cabec2097bd5a25dd9832ec58708d4f
+
 ports:
   # `docker compose up dev` — the live preview. Same number on the host so the
   # URL the skills and the README quote is the URL that works.
@@ -42,3 +47,8 @@ ports:
   # at localhost:8888, so this one is not free to move.
   - sandbox: 8888
     host: 8888
+
+  # Code server
+  - sandbox: 8080
+    host: 8080
+    protocol: tcp4
