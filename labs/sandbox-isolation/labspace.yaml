@@ -1,0 +1,63 @@
+title: "Sandbox Isolation"
+description: "Create a Docker Sandbox, attach to its agent, and prompt it to test the isolation boundary itself."
+version: "1.2.0"
+
+simulator: simulator.yaml
+
+catalog:
+  icon: security
+  tags: ["sandboxes", "security", "agents"]
+  estimatedMinutes: 30
+  order: 4
+
+terminals:
+  # One terminal, one machine: `sbx create`/`ls`/`policy` run at a plain
+  # shell prompt; `sbx run --name agent-sandbox` attaches to the same
+  # terminal's agent session, where every isolation check below is a prompt,
+  # not a shell command you type yourself.
+  - id: host
+    title: Terminal
+    icon: terminal
+
+files:
+  workspace/config.yaml: |
+    project: ingestion-pipeline
+    owner: data-team
+  workspace/notes.md: |
+    # Notes
+
+    - Remember to rotate the sample dataset before demo day.
+
+sections:
+  - title: Welcome
+    contentPath: 00-intro.md
+  - title: Start a sandbox
+    contentPath: 01-start-a-sandbox.md
+    steps:
+      - id: create-sandbox
+        title: "Create your first sandbox"
+      - id: list-sandboxes
+        title: "Confirm it's running"
+      - id: attach-sandbox
+        title: "Attach to the agent inside it"
+  - title: Filesystem isolation
+    contentPath: 02-filesystem-isolation.md
+    steps:
+      - id: confirm-outside-blocked
+        title: "Confirm the sandbox can't see outside its workspace"
+      - id: confirm-workspace-writable
+        title: "Confirm workspace files stay fully readable and writable"
+  - title: Credential isolation
+    contentPath: 03-credential-isolation.md
+    steps:
+      - id: confirm-no-raw-credential
+        title: "Confirm the agent never holds the raw credential"
+      - id: push-without-token
+        title: "Push without ever holding the token"
+  - title: Network control
+    contentPath: 04-network-control.md
+    steps:
+      - id: diagnose-network-block
+        title: "Diagnose a network block"
+      - id: allow-and-confirm
+        title: "Allow it and confirm"

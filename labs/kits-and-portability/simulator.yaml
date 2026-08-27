@@ -1,0 +1,245 @@
+version: "2.0"
+
+metadata:
+  id: kits-and-portability
+  title: "Kits & Portability"
+  summary: "Inspect a kit, declare a sandbox environment, and choose the right isolation boundary."
+
+objectives:
+  - "Inspect what a kit actually declares before trusting it"
+  - "Write a .sbxenv.yaml and bring the environment up with sbx env run"
+  - "Decide, scenario by scenario, container or sandbox"
+
+state:
+  kit:
+    inspected: false
+  sbxenv:
+    declared: false
+    running: false
+  boundary:
+    scenario: 1
+
+defaults:
+  unmatchedAgent:
+    output:
+      - "● (scripted agent) I only know the prompt in this lab's instructions — copy that \"Prompt to agent\" block in verbatim."
+
+scenarios:
+  # ── Section 1: Explore a kit ──────────────────────────────────────────────
+
+  - id: kit-inspect-hello-cli
+    completes: inspect-kit
+    when:
+      command: [sbx, kit, inspect]
+      args: { 0: "hello-cli" }
+    then:
+      state: { kit.inspected: true }
+      output:
+        - "Kit: hello-cli (v1.0.0)"
+        - "Kind: mixin"
+        - "Source: local (kits/hello-cli)"
+        - ""
+        - "Files:"
+        - "  spec.yaml                                     (manifest)"
+        - "  files/home/setup.sh                            -> /home/agent/setup.sh (runs once at sandbox creation)"
+        - "  files/home/.claude/skills/say-hello/SKILL.md   -> /home/agent/.claude/skills/say-hello/SKILL.md"
+        - ""
+        - "Permissions:"
+        - "  network:  none requested"
+        - "  ports:    none requested"
+
+  - id: kit-inspect-unknown
+    when:
+      command: [sbx, kit, inspect]
+      args: { 0: { any: true } }
+    then:
+      stderr:
+        - "Error: no kit named '{{ args.0 }}' found here. Try: sbx kit inspect hello-cli"
+      exit: 1
+
+  - id: kit-inspect-missing-arg
+    when:
+      command: [sbx, kit, inspect]
+    then:
+      stderr:
+        - "Usage: sbx kit inspect <name>"
+      exit: 1
+
+  # ── Section 2: Declare an environment ─────────────────────────────────────
+
+  - id: sbxenv-review
+    completes: declare-sbxenv
+    when:
+      command: [cat]
+      args: { 0: ".sbxenv.yaml" }
+      state: { sbxenv.declared: false }
+    then:
+      state: { sbxenv.declared: true }
+      output:
+        - "schemaVersion: \"1\""
+        - "agent: claude"
+        - "kits:"
+        - "  - ./kits/hello-cli"
+        - "ports:"
+        - "  - sandbox: 5173"
+        - "    host: 5173"
+
+  - id: env-run-not-declared
+    when:
+      command: [sbx, env, run]
+      state: { sbxenv.declared: false }
+    then:
+      stderr:
+        - "No .sbxenv.yaml found in this directory."
+        - "Save one first, then check it with: cat .sbxenv.yaml"
+      exit: 1
+
+  - id: env-run
+    completes: bring-up-environment
+    when:
+      command: [sbx, env, run]
+      state: { sbxenv.declared: true, sbxenv.running: false }
+    then:
+      state: { sbxenv.running: true }
+      output: &env-run-session-output
+        - "Resolving kits..."
+        - { delay: short }
+        - "  ✓ ./kits/hello-cli"
+        - { delay: short }
+        - "Creating sandbox claude-kits-and-portability..."
+        - "Attaching agent (claude)..."
+        - ""
+        - "Sandbox ready."
+      session: &env-run-session
+        prompt: "❯ "
+        intro:
+          - "╭─── Claude Code ──────────────────────────────────────────╮"
+          - "│  Kit-installed tools ready: hello-cli                    │"
+          - "│  Type a prompt, or /exit to quit.                        │"
+          - "╰────────────────────────────────────────────────────────────╯"
+        outro:
+          - "Disconnected from claude-kits-and-portability."
+
+  - id: env-run-already
+    when:
+      command: [sbx, env, run]
+      state: { sbxenv.running: true }
+    then:
+      output:
+        - "Sandbox already running — attaching..."
+        - "Sandbox ready."
+      session: *env-run-session
+
+  # Triggered inside the Claude session `env-run` (above) opens. The skill in
+  # kits/hello-cli/files/home/.claude/skills/say-hello/SKILL.md tells the
+  # agent exactly what to do with this: run `hello-cli greet` and relay its
+  # output verbatim.
+  - id: agent-say-hello
+    completes: trigger-skill
+    when:
+      agent: true
+      prompt: "Say hello to the workshop using whatever tool you have for that."
+    then:
+      output:
+        - "● I have a hello-cli tool for that — let me use it."
+        - ""
+        - "● Bash(hello-cli greet \"the workshop\")"
+        - "  ⎿  👋 Hello, the workshop! (hello-cli v1.0.0, installed by the hello-cli kit)"
+        - ""
+        - "Done — relayed hello-cli's greeting above, verbatim, like the skill says to."
+
+  # ── Section 3: Choose the boundary ────────────────────────────────────────
+
+  - id: choose-1-container
+    when:
+      command: [choose]
+      args: { 0: "container" }
+      state: { boundary.scenario: 1 }
+    then:
+      state: { boundary.scenario: 2 }
+      output:
+        - "Container. ✅ Postgres is one process with one job — package it, mount"
+        - "a volume for the data, and let Compose manage its lifecycle alongside"
+        - "your app. No agent, no broad filesystem, no need for a whole environment."
+
+  - id: choose-1-sandbox
+    when:
+      command: [choose]
+      args: { 0: "sandbox" }
+      state: { boundary.scenario: 1 }
+    then:
+      state: { boundary.scenario: 2 }
+      output:
+        - "A sandbox would work, but it's more boundary than this needs. Postgres"
+        - "is one process with one job — that's the container's sweet spot. Save"
+        - "the sandbox for when you're isolating a whole actor, not a service."
+
+  - id: choose-2-container
+    when:
+      command: [choose]
+      args: { 0: "container" }
+      state: { boundary.scenario: 2 }
+    then:
+      state: { boundary.scenario: 3 }
+      output:
+        - "A container isolates a process — but here the risk is the actor: an"
+        - "agent with edit and exec access, deciding what to run next. That's a"
+        - "sandbox: filesystem, credential, and network isolation around"
+        - "everything it might do, not just one command."
+
+  - id: choose-2-sandbox
+    when:
+      command: [choose]
+      args: { 0: "sandbox" }
+      state: { boundary.scenario: 2 }
+    then:
+      state: { boundary.scenario: 3 }
+      output:
+        - "Sandbox. ✅ The agent isn't running one known command — it's operating"
+        - "broadly: editing files, running arbitrary tests, maybe installing"
+        - "packages. That's an actor that needs a boundary around everything it"
+        - "does, not a container around one process."
+
+  - id: choose-3-container
+    completes: apply-mental-model
+    when:
+      command: [choose]
+      args: { 0: "container" }
+      state: { boundary.scenario: 3 }
+    then:
+      state: { boundary.scenario: 4 }
+      output:
+        - "A container gives them one packaged service, not a workstation."
+        - "Onboarding means an agent, an IDE, credentials, and a shell to work"
+        - "in — that's a whole environment, wider than one container's job."
+
+  - id: choose-3-sandbox
+    completes: apply-mental-model
+    when:
+      command: [choose]
+      args: { 0: "sandbox" }
+      state: { boundary.scenario: 3 }
+    then:
+      state: { boundary.scenario: 4 }
+      output:
+        - "Sandbox. ✅ A new teammate needs a whole environment to live in —"
+        - "tools, credentials, network rules — not one packaged process. That's"
+        - "exactly what kits + sbxenv.yaml hand them, on day one, identical to yours."
+
+  - id: choose-done
+    when:
+      command: [choose]
+      state: { boundary.scenario: 4 }
+    then:
+      output:
+        - "You've weighed all three already. The short version: one process or"
+        - "dependency → container. A whole actor operating with broad"
+        - "capabilities → sandbox."
+
+  - id: choose-help
+    when:
+      command: [choose]
+    then:
+      stderr:
+        - "Type `choose container` or `choose sandbox` for the scenario above."
+      exit: 1

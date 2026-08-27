@@ -1,0 +1,220 @@
+version: "2.0"
+
+metadata:
+  id: containers-and-compose
+  title: "Containers & Compose"
+  summary: "Compose a LangGraph agent, a vector DB, and a model server into one reproducible stack."
+
+objectives:
+  - "Read a compose.yaml and understand what it declares"
+  - "Add services to a compose file"
+  - "Bring up and tear down a multi-container stack reproducibly"
+
+state:
+  stack:
+    servicesDefined: false
+    running: false
+    tornDown: false
+
+settings:
+  pace:
+    modelInference: 1800 # a beat, as if a local model were actually generating this
+
+defaults:
+  unmatched:
+    stderr:
+      - "command not found — this command is not simulated in this lab."
+    exit: 127
+
+scenarios:
+  # --- docker compose config -----------------------------------------
+
+  - id: compose-config-services
+    description: "Learner confirms the three services after saving the new compose.yaml."
+    completes: define-services
+    when:
+      command: [docker, compose, config]
+      args: { --services: true }
+    then:
+      state:
+        stack.servicesDefined: true
+      output:
+        - "agent"
+        - "vectordb"
+        - "model"
+
+  - id: compose-config-full-defined
+    description: "Resolved config once all three services are defined."
+    when:
+      command: [docker, compose, config]
+      state: { stack.servicesDefined: true }
+    then:
+      output:
+        - "name: agent-stack"
+        - "services:"
+        - "  agent:"
+        - "    build:"
+        - "      context: ."
+        - "      dockerfile: Dockerfile"
+        - "    environment:"
+        - "      OLLAMA_URL: http://model:11434"
+        - "      QDRANT_URL: http://vectordb:6333"
+        - "    networks:"
+        - "      default: null"
+        - "    ports:"
+        - "      - mode: ingress"
+        - "        target: 8000"
+        - '        published: "8000"'
+        - "        protocol: tcp"
+        - "  model:"
+        - "    image: ollama/ollama"
+        - "    networks:"
+        - "      default: null"
+        - "  vectordb:"
+        - "    image: qdrant/qdrant"
+        - "    networks:"
+        - "      default: null"
+        - "networks:"
+        - "  default:"
+        - "    name: agent-stack_default"
+
+  - id: compose-config-full-starter
+    description: "Resolved config for the starter file, before the extra services are added."
+    completes: reviewed-stack
+    when:
+      command: [docker, compose, config]
+    then:
+      output:
+        - "name: agent-stack"
+        - "services:"
+        - "  agent:"
+        - "    build:"
+        - "      context: ."
+        - "      dockerfile: Dockerfile"
+        - "    environment:"
+        - "      OLLAMA_URL: http://model:11434"
+        - "      QDRANT_URL: http://vectordb:6333"
+        - "    networks:"
+        - "      default: null"
+        - "    ports:"
+        - "      - mode: ingress"
+        - "        target: 8000"
+        - '        published: "8000"'
+        - "        protocol: tcp"
+        - "networks:"
+        - "  default:"
+        - "    name: agent-stack_default"
+
+  # --- docker compose up -----------------------------------------------
+
+  - id: compose-up-rebuild
+    description: "Bringing the stack back up after a teardown — same output as the first time."
+    completes: rebuild-identical
+    when:
+      command: [docker, compose, up]
+      args: { -d: true }
+      state: { stack.tornDown: true }
+    then:
+      state:
+        stack.running: true
+        stack.tornDown: false
+      output: &compose-up-fresh-output
+        - "[+] Running 4/4"
+        - { text: " ✔ Network agent-stack_default       Created                              0.1s", delay: short }
+        - { text: " ✔ Container agent-stack-agent-1     Started                              0.3s", delay: short }
+        - { text: " ✔ Container agent-stack-vectordb-1  Started                              0.4s", delay: short }
+        - { text: " ✔ Container agent-stack-model-1     Started                              0.6s", delay: medium }
+
+  - id: compose-up-success
+    description: "First time bringing the full stack up."
+    completes: bring-stack-up
+    when:
+      command: [docker, compose, up]
+      args: { -d: true }
+      state: { stack.running: false }
+    then:
+      state:
+        stack.running: true
+      output: *compose-up-fresh-output
+
+  - id: compose-up-already-running
+    description: "Fallback if the learner runs `up -d` again while everything is already up."
+    when:
+      command: [docker, compose, up]
+      args: { -d: true }
+    then:
+      output:
+        - "[+] Running 3/3"
+        - " ✔ Container agent-stack-agent-1     Running                              0.0s"
+        - " ✔ Container agent-stack-vectordb-1  Running                              0.0s"
+        - " ✔ Container agent-stack-model-1     Running                              0.0s"
+
+  # --- docker compose down ---------------------------------------------
+
+  - id: compose-down-running
+    description: "Tear the stack down."
+    when:
+      command: [docker, compose, down]
+      state: { stack.running: true }
+    then:
+      state:
+        stack.running: false
+        stack.tornDown: true
+      output:
+        - "[+] Running 4/4"
+        - { text: " ✔ Container agent-stack-model-1     Removed                              0.3s", delay: short }
+        - { text: " ✔ Container agent-stack-vectordb-1  Removed                              0.3s", delay: short }
+        - { text: " ✔ Container agent-stack-agent-1     Removed                              0.3s", delay: short }
+        - { text: " ✔ Network agent-stack_default       Removed                              0.2s", delay: short }
+
+  - id: compose-down-not-running
+    description: "Fallback for `down` when nothing is running."
+    when:
+      command: [docker, compose, down]
+    then:
+      output:
+        - "[+] Running 0/0"
+
+  # --- docker compose ps ------------------------------------------------
+
+  - id: compose-ps-running
+    description: "All three services running independently."
+    completes: verify-running
+    when:
+      command: [docker, compose, ps]
+      state: { stack.running: true }
+    then:
+      output:
+        - "NAME                     IMAGE                COMMAND                  SERVICE    CREATED         STATUS         PORTS"
+        - "agent-stack-agent-1      agent-stack-agent    \"uvicorn main:app --…\"   agent      2 minutes ago   Up 2 minutes   0.0.0.0:8000->8000/tcp"
+        - "agent-stack-vectordb-1   qdrant/qdrant        \"./entrypoint.sh\"        vectordb   2 minutes ago   Up 2 minutes   6333/tcp, 6334/tcp"
+        - "agent-stack-model-1      ollama/ollama        \"/bin/ollama serve\"      model      2 minutes ago   Up 2 minutes   11434/tcp"
+
+  - id: compose-ps-empty
+    description: "Fallback for `ps` before anything is running."
+    when:
+      command: [docker, compose, ps]
+    then:
+      output:
+        - "NAME      IMAGE     COMMAND     SERVICE     CREATED     STATUS      PORTS"
+
+  # --- curl the agent's /chat endpoint ----------------------------------
+
+  - id: chat-endpoint-running
+    description: "Actually call the agent while the stack is up."
+    completes: call-chat-endpoint
+    when:
+      command: [curl]
+      state: { stack.running: true }
+    then:
+      output:
+        - { delay: modelInference }
+        - '{"output":"Thanks for the message: \"hello from compose\". I''m still just a stub, but the wiring already works -- I can reach the vector DB and the model server by service name."}'
+
+  - id: chat-endpoint-not-running
+    description: "Fallback if curl is tried before the stack is up."
+    when:
+      command: [curl]
+    then:
+      output:
+        - "curl: (7) Failed to connect to localhost port 8000 after 0 ms: Connection refused"

@@ -1,0 +1,117 @@
+kind: lab
+title: "Containers & Compose"
+simulator: simulator.yaml
+
+catalog:
+  icon: layers
+  tags: ["docker", "compose", "ai-app"]
+  estimatedMinutes: 22
+  order: 2
+  description: "Compose a LangGraph agent, a vector DB, and a model server into one reproducible stack."
+
+terminals:
+  - { id: host, title: Terminal, icon: terminal }
+
+files:
+  "Dockerfile": |
+    FROM python:3.12-slim
+
+    WORKDIR /app
+
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+
+    COPY app/ ./app
+
+    EXPOSE 8000
+
+    CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+  "app/main.py": |
+    """Minimal LangGraph agent exposed behind a small FastAPI app.
+
+    This is a stub: the graph has a single node so the container has
+    something real to run. The point of this lab is the environment
+    around it -- the vector DB and model server it will eventually call --
+    not the agent logic itself.
+    """
+
+    from typing import TypedDict
+
+    from fastapi import FastAPI
+    from langgraph.graph import END, StateGraph
+
+    app = FastAPI(title="agent")
+
+
+    class AgentState(TypedDict):
+        input: str
+        output: str
+
+
+    def respond(state: AgentState) -> AgentState:
+        state["output"] = (
+            f"Thanks for the message: \"{state['input']}\". I'm still just a "
+            "stub, but the wiring already works -- I can reach the vector DB "
+            "and the model server by service name."
+        )
+        return state
+
+
+    graph = StateGraph(AgentState)
+    graph.add_node("respond", respond)
+    graph.set_entry_point("respond")
+    graph.add_edge("respond", END)
+    runnable = graph.compile()
+
+
+    @app.post("/chat")
+    def chat(message: str) -> dict:
+        result = runnable.invoke({"input": message, "output": ""})
+        return {"output": result["output"]}
+
+
+    @app.get("/health")
+    def health() -> dict:
+        return {"status": "ok"}
+  "requirements.txt": |
+    fastapi==0.115.0
+    uvicorn[standard]==0.30.6
+    langchain==0.3.7
+    langgraph==0.2.39
+    qdrant-client==1.11.3
+  "compose.yaml": |
+    name: agent-stack
+
+    services:
+      agent:
+        build: .
+        ports:
+          - "8000:8000"
+        environment:
+          - QDRANT_URL=http://vectordb:6333
+          - OLLAMA_URL=http://model:11434
+
+sections:
+  - title: Meet the app
+    contentPath: 01-meet-the-app.md
+    steps:
+      - id: reviewed-stack
+        title: "Review the starter stack"
+
+  - title: Compose the stack
+    contentPath: 02-compose-the-stack.md
+    steps:
+      - id: define-services
+        title: "Define the vector DB and model services"
+      - id: bring-stack-up
+        title: "Bring the stack up"
+
+  - title: Prove it's reproducible
+    contentPath: 03-prove-reproducible.md
+    steps:
+      - id: verify-running
+        title: "Verify all three services are running"
+      - id: rebuild-identical
+        title: "Tear down and rebuild identically"
+      - id: call-chat-endpoint
+        title: "Talk to the agent over HTTP"

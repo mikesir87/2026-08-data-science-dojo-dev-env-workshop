@@ -1,0 +1,35 @@
+kind: slides
+title: "\"Works on My Machine\" Gets Weird When Your Coworker Is an AI"
+description: "Module 1 — Containers & Compose: building a reproducible AI app environment."
+
+catalog:
+  icon: slideshow
+  order: 1
+  estimatedMinutes: 17
+  tags: ["docker", "compose", "ai-app"]
+
+version: "1.0.0"
+
+theme: light
+brand:
+  logo: assets/mark-dark.svg
+  eyebrow: "Containers & Compose"
+  source: "DOCKER · 2026"
+
+# Shares the sibling lab's spec so the live demo runs the exact command
+# learners will run themselves a few minutes later.
+simulator: ../containers-and-compose/simulator.yaml
+terminals:
+  - { id: demo }
+
+slides:
+  - title: Opening
+    contentPath: 00-opening.md
+  - title: Containers, quickly
+    contentPath: 01-containers-quickly.md
+  - title: Compose isolates a whole app
+    contentPath: 02-compose-isolates.md
+  - title: Today's stack
+    contentPath: 03-todays-stack.md
+  - title: Handoff
+    contentPath: 04-handoff.md

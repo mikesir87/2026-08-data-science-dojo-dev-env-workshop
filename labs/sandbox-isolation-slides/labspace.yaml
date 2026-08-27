@@ -1,0 +1,40 @@
+kind: slides
+title: "Sandbox Isolation"
+description: "Why a container isn't enough once an AI agent is the one typing the commands."
+version: "1.0.0"
+
+catalog:
+  icon: slideshow
+  tags: ["sandboxes", "security", "agents"]
+  estimatedMinutes: 17
+  order: 3
+
+theme: light
+brand:
+  logo: assets/mark-dark.svg
+  eyebrow: "Sandbox Isolation"
+  source: "DOCKER · 2026"
+
+# Shares the sibling lab's spec so the live demo runs the exact commands
+# learners will run themselves.
+simulator: ../sandbox-isolation/simulator.yaml
+terminals:
+  # One terminal: create/attach/policy commands and agent prompts all go
+  # through the same session, exactly like the lab.
+  - id: host
+    title: Terminal
+    icon: terminal
+
+slides:
+  - title: Opening
+    contentPath: 00-opening.md
+  - title: The trust boundary
+    contentPath: 01-trust-boundary.md
+  - title: Docker Sandboxes
+    contentPath: 02-sandboxes-concept.md
+  - title: Three isolation dimensions
+    contentPath: 03-isolation-dimensions.md
+  - title: Live demo
+    contentPath: 04-live-demo.md
+  - title: Wrap-up
+    contentPath: 05-wrap-up.md

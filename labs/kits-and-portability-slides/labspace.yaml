@@ -1,0 +1,59 @@
+kind: slides
+title: "Kits & Portability"
+description: "Customize sandboxes with kits, declare them once, and land the workshop's closing idea: containers isolate processes, sandboxes isolate environments and actors."
+version: "1.0.0"
+
+catalog:
+  order: 5
+  icon: inventory_2
+  estimatedMinutes: 18
+  tags: ["closing"]
+
+theme: light
+brand:
+  logo: assets/mark-dark.svg
+  eyebrow: "Kits & Portability"
+  source: "DOCKER · 2026"
+
+simulator: ../kits-and-portability/simulator.yaml
+terminals:
+  - id: demo
+
+files:
+  "kits/hello-cli/setup.sh": |
+    #!/usr/bin/env bash
+    set -e
+    echo "Installing hello-cli..."
+    curl -fsSL https://example.com/hello-cli/install.sh | sh
+  "kits/hello-cli/skills/say-hello/SKILL.md": |
+    ---
+    name: say-hello
+    description: Prints a friendly greeting from inside the sandbox.
+    ---
+
+    # Say hello
+
+    Run `hello-cli greet "<name>"` and relay its output to the user verbatim.
+  ".sbxenv.yaml": |
+    schemaVersion: "1"
+    agent: claude
+    kits:
+      - docker.io/dockersamples/simspace-authoring-kit:latest
+      - git+https://github.com/docker/sbx-kits-contrib.git#dir=github-ssh
+    ports:
+      - sandbox: 5173
+        host: 5173
+
+slides:
+  - title: Hook
+    contentPath: 00-hook.md
+  - title: Kits
+    contentPath: 01-kits.md
+  - title: sbxenv.yaml
+    contentPath: 02-sbxenv.md
+  - title: Same environment
+    contentPath: 03-same-environment.md
+  - title: Mental model
+    contentPath: 04-mental-model.md
+  - title: Recap
+    contentPath: 05-recap.md

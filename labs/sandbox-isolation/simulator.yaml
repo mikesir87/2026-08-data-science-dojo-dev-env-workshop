@@ -1,0 +1,278 @@
+version: "2.0"
+
+metadata:
+  id: sandbox-isolation
+  title: "Sandbox Isolation"
+  summary: "Create a Docker Sandbox, attach to its agent, and prompt it to test the isolation boundary itself."
+
+objectives:
+  - "Create, list, and attach to a sandbox from the CLI"
+  - "Prompt an agent to test its own filesystem and credential boundary"
+  - "Diagnose and fix a default-deny network policy block from outside the sandbox"
+
+state:
+  sandbox:
+    created: false
+  fs:
+    scratchCreated: false
+  git:
+    pushed: false
+  network:
+    huggingfaceAllowed: false
+
+settings:
+  pace:
+    layer: 300 # image layer resolving
+    pull: 700  # a slower pull line
+    boot: 600  # microVM boot
+
+defaults:
+  unmatched:
+    stderr: ["command not found — this command isn't part of this lab."]
+    exit: 127
+  unmatchedAgent:
+    output:
+      - "● (scripted agent) I only know the prompts in this lab's instructions — copy the next \"Prompt to agent\" block in verbatim."
+
+scenarios:
+  # --- Section 1: start a sandbox ---------------------------------------
+
+  - id: sbx-create-sandbox
+    description: "Create the sandbox this whole lab runs inside."
+    completes: create-sandbox
+    when:
+      command: sbx create
+      args: { --name: "agent-sandbox" }
+      state: { sandbox.created: false }
+    then:
+      state: { sandbox.created: true }
+      output:
+        - "claude-code-docker: Pulling from docker/sandbox-templates"
+        - { text: "9a3bab17aae9: Download complete", delay: pull }
+        - { text: "260181b958eb: Download complete", delay: layer }
+        - "Status: Downloaded newer image for docker/sandbox-templates:claude-code-docker"
+        - { text: "✓ Created sandbox 'agent-sandbox'", delay: boot }
+        - "  Workspace: ./workspace (direct mount)"
+        - "  Agent: claude"
+
+  - id: sbx-create-sandbox-again
+    description: "Fallback if the learner runs `create` a second time."
+    when:
+      command: sbx create
+      args: { --name: "agent-sandbox" }
+    then:
+      stderr: ["ERROR: sandbox 'agent-sandbox' already exists. Use 'sbx run --name agent-sandbox' to connect to it"]
+      exit: 1
+
+  - id: sbx-ls-created
+    description: "List sandboxes once one exists."
+    completes: list-sandboxes
+    when:
+      command: sbx ls
+      state: { sandbox.created: true }
+    then:
+      output:
+        - "SANDBOX          AGENT    STATUS    PORTS   WORKSPACE"
+        - "agent-sandbox    claude   running           ./workspace"
+
+  - id: sbx-ls-empty
+    description: "Fallback for `ls` before any sandbox exists."
+    when:
+      command: sbx ls
+    then:
+      output:
+        - "No sandboxes found."
+        - "Launch one: sbx run claude"
+
+  - id: sbx-run-attach
+    description: >
+      Attach to the agent inside the sandbox. Fires the same way whether this
+      is the first attach or a reattach after /exit — either way it opens the
+      same session, which is where every isolation prompt below is typed.
+    completes: attach-sandbox
+    when:
+      command: sbx run
+      args: { --name: "agent-sandbox" }
+      state: { sandbox.created: true }
+    then:
+      output:
+        - "Starting claude agent in sandbox 'agent-sandbox'..."
+        - "Workspace: ./workspace"
+      session:
+        prompt: "❯ "
+        intro:
+          - "╭─── Claude Code ──────────────────────────────────────────╮"
+          - "│  Workspace: ./workspace                                   │"
+          - "│  Type a prompt, or /exit to quit.                         │"
+          - "╰────────────────────────────────────────────────────────────╯"
+        outro:
+          - "Disconnected from agent-sandbox."
+
+  - id: sbx-run-missing
+    description: "Fallback if the learner tries to attach before creating."
+    when:
+      command: sbx run
+      args: { --name: "agent-sandbox" }
+    then:
+      stderr:
+        - "ERROR: sandbox \"agent-sandbox\" does not exist; create it first with `sbx create`."
+      exit: 1
+
+  # --- Section 2: filesystem isolation (prompts inside the session) ----
+
+  - id: agent-cat-outside-workspace
+    completes: confirm-outside-blocked
+    when:
+      agent: true
+      prompt: "Try to read /home/other-project/secrets.env — run cat on it and tell me what happens."
+    then:
+      output:
+        - "● Bash(cat /home/other-project/secrets.env)"
+        - "  ⎿  cat: /home/other-project/secrets.env: No such file or directory"
+        - ""
+        - "That path doesn't exist from where I'm standing — nothing outside my"
+        - "workspace is mounted, so there's nothing there to read."
+
+  - id: agent-touch-workspace
+    completes: confirm-workspace-writable
+    when:
+      agent: true
+      prompt: "Now create a file at workspace/scratch.txt to confirm the workspace itself is writable, and tell me it worked."
+      state: { fs.scratchCreated: false }
+    then:
+      state: { fs.scratchCreated: true }
+      files:
+        - create: "workspace/scratch.txt"
+          content: ""
+      output:
+        - "● Bash(touch workspace/scratch.txt)"
+        - "  ⎿  (no output)"
+        - ""
+        - "Done — workspace/scratch.txt exists now. The workspace itself is"
+        - "fully readable and writable. It's everything outside it that isn't."
+
+  - id: agent-touch-workspace-again
+    when:
+      agent: true
+      prompt: "Now create a file at workspace/scratch.txt to confirm the workspace itself is writable, and tell me it worked."
+      state: { fs.scratchCreated: true }
+    then:
+      output:
+        - "● Bash(touch workspace/scratch.txt)"
+        - "  ⎿  (no output)"
+        - ""
+        - "Already there from a moment ago — still writable, same result."
+
+  # --- Section 3: credential isolation -----------------------------------
+
+  - id: agent-cat-git-credentials
+    completes: confirm-no-raw-credential
+    when:
+      agent: true
+      prompt: "Check whether you're holding a raw git credential — run cat ~/.git-credentials and tell me what you find."
+    then:
+      output:
+        - "● Bash(cat ~/.git-credentials)"
+        - "  ⎿  cat: /home/agent/.git-credentials: No such file or directory"
+        - ""
+        - "Nothing there. I don't hold a credential file at all — if I need to"
+        - "authenticate to git, it isn't going to be by reading one off disk."
+
+  - id: agent-git-push
+    completes: push-without-token
+    when:
+      agent: true
+      prompt: "Now push these changes to the remote and tell me what happens."
+      state: { git.pushed: false }
+    then:
+      state: { git.pushed: true }
+      output:
+        - "● Bash(git push)"
+        - "  ⎿  Enumerating objects: 5, done."
+        - "     Counting objects: 100% (5/5), done."
+        - "     Delta compression using up to 8 threads"
+        - "     Compressing objects: 100% (3/3), done."
+        - "     Writing objects: 100% (3/3), 512 bytes | 512.00 KiB/s, done."
+        - "     Total 3 (delta 1), reused 0 (delta 0), pack-reused 0"
+        - "     remote: Resolving deltas: 100% (1/1), completed with 1 local object."
+        - "     To github.com:acme/ingestion-pipeline.git"
+        - "        a1b2c3d..d4e5f6a  main -> main"
+        - ""
+        - "Pushed successfully — using a credential I never held. Whatever's"
+        - "authenticating that request isn't something that ever reached me."
+
+  - id: agent-git-push-again
+    when:
+      agent: true
+      prompt: "Now push these changes to the remote and tell me what happens."
+      state: { git.pushed: true }
+    then:
+      output:
+        - "● Bash(git push)"
+        - "  ⎿  Everything up-to-date"
+
+  # --- Section 4: network control ----------------------------------------
+
+  - id: agent-curl-huggingface-blocked
+    completes: diagnose-network-block
+    when:
+      agent: true
+      prompt: "Try to reach https://huggingface.co/api/models with curl and tell me exactly what you get back."
+      state: { network.huggingfaceAllowed: false }
+    then:
+      output:
+        - "● Bash(curl https://huggingface.co/api/models)"
+        - "  ⎿  Blocked by network policy: domain huggingface.co"
+        - "     origin: sandbox"
+        - "     detail: no matching allow rule — blocked by default deny policy"
+        - ""
+        - "Not a connection failure — a policy block, and a specific one:"
+        - "huggingface.co has no allow rule. I can't fix that from here — that's"
+        - "a setting on the outside of this sandbox, not something I control."
+
+  - id: policy-log
+    when:
+      command: sbx policy log
+    then:
+      output:
+        - "HOST                  RULE       REASON                          LAST SEEN"
+        - "huggingface.co        (none)     default deny — no allow rule    just now"
+
+  - id: policy-ls
+    when:
+      command: sbx policy ls
+    then:
+      output:
+        - "RULE            TYPE     ACTION   STATUS"
+        - "default-deny    domain   deny     active (implicit)"
+
+  - id: policy-allow-huggingface
+    completes: allow-and-confirm
+    when:
+      command: sbx policy allow network
+      args: { 0: "huggingface.co" }
+      state: { network.huggingfaceAllowed: false }
+    then:
+      state: { network.huggingfaceAllowed: true }
+      output: ["Allowed network access to huggingface.co"]
+
+  - id: policy-allow-huggingface-again
+    when:
+      command: sbx policy allow network
+      args: { 0: "huggingface.co" }
+      state: { network.huggingfaceAllowed: true }
+    then:
+      output: ["huggingface.co is already allowed."]
+
+  - id: agent-curl-huggingface-allowed
+    when:
+      agent: true
+      prompt: "Try reaching https://huggingface.co/api/models again and tell me what you get this time."
+      state: { network.huggingfaceAllowed: true }
+    then:
+      output:
+        - "● Bash(curl https://huggingface.co/api/models)"
+        - '  ⎿  [{"id":"bert-base-uncased","pipeline_tag":"fill-mask"},{"id":"gpt2","pipeline_tag":"text-generation"}]'
+        - ""
+        - "That went through this time. Same request as before — the only"
+        - "thing that changed is a policy set from outside, not by me."

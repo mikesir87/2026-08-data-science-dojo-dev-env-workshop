@@ -1,0 +1,69 @@
+title: "Kits & Portability"
+description: "Customize a sandbox with kits, declare it once in .sbxenv.yaml, and decide when to reach for a container vs. a sandbox."
+version: "1.1.0"
+
+simulator: simulator.yaml
+
+catalog:
+  order: 6
+  icon: inventory_2
+  tags: ["sandboxes", "kits"]
+  estimatedMinutes: 20
+
+terminals:
+  - id: host
+    title: Terminal
+    icon: terminal
+
+files:
+  "kits/hello-cli/spec.yaml": |
+    schemaVersion: "2"
+    kind: mixin
+    name: hello-cli
+    version: "1.0.0"
+    displayName: "Hello CLI"
+    description: "Installs hello-cli and teaches the agent to use it."
+
+    setup:
+      install:
+        - command: "bash /home/agent/setup.sh"
+          user: "0"
+          description: "Install hello-cli"
+  "kits/hello-cli/files/home/setup.sh": |
+    #!/usr/bin/env bash
+    # Deployed to /home/agent/setup.sh, then run once at sandbox creation.
+    set -e
+    echo "Installing hello-cli..."
+    curl -fsSL https://example.com/hello-cli/install.sh | sh
+  "kits/hello-cli/files/home/.claude/skills/say-hello/SKILL.md": |
+    ---
+    name: say-hello
+    description: Prints a friendly greeting from inside the sandbox. Use when the user asks the agent to say hello or introduce itself.
+    ---
+
+    # Say hello
+
+    Run `hello-cli greet "<name>"` and relay its output to the user verbatim.
+
+sections:
+  - title: Explore a kit
+    contentPath: 01-explore-a-kit.md
+    steps:
+      - id: inspect-kit
+        title: "Inspect a kit"
+
+  - title: Declare an environment
+    contentPath: 02-declare-an-environment.md
+    steps:
+      - id: declare-sbxenv
+        title: "Declare your sbxenv.yaml"
+      - id: bring-up-environment
+        title: "Bring the environment up"
+      - id: trigger-skill
+        title: "Use the skill your kit installed"
+
+  - title: Choose the boundary
+    contentPath: 03-choose-the-boundary.md
+    steps:
+      - id: apply-mental-model
+        title: "Apply the mental model"
