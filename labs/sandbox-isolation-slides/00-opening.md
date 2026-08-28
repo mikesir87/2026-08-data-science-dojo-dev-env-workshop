@@ -46,7 +46,7 @@ layout: split
 
 - Reads your entire codebase
 - Runs arbitrary shell commands
-- Can `curl` anywhere it wants
+- Can fetch content from anywhere it wants
 - Can read credential files
 - Can spin up more infrastructure
 
@@ -57,26 +57,18 @@ on its own initiative.
 ---
 
 <!--
-layout: default
+layout: split
 -->
 
-# Sound familiar?
+# What can go wrong?
 
-The agent you just built — LangGraph, tools, a shell it can reach for — already
-does most of this.
+![Claude deleted home directory](./assets/claude-delete-home-dir.png)
 
-:::fragment
-It reads your project's files.
-:::
+![Hacker used Anthropic's Claude AI to steal Mexican government data](./assets/hacker-steal-mexican-gov-data.png)
 
-:::fragment
-It can run commands you didn't explicitly approve, one tool call at a time.
-:::
+<!-- region -->
 
-:::fragment
-Nothing about "it's just a Python process" tells you which of those commands
-are safe to let it run unattended.
-:::
+![AI wiped out the wrong external hard drive](./assets/ai-wiped-out-hard-drive.png)
 
-Note: One reference to the app they just built, then move on — this module isn't
-re-teaching it, just pointing at the gap it leaves open.
+![AI destroyed months of work](./assets/destroyed-months-work.png)
+
