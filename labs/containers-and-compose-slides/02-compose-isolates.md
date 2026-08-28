@@ -15,10 +15,14 @@ One declarative file for every process your app needs — and how they connect.
 :tag[Before]{accent=red}
 
 ```bash
+# Build the container image for the agent
+docker build -t agent .
+
+# Deploy everything
 docker network create agent-net
-docker run -d --name agent --network agent-net -p 8000:8000 agent
 docker run -d --name vectordb --network agent-net qdrant/qdrant
 docker run -d --name model --network agent-net ollama/ollama
+docker run -d --name agent --network agent-net -p 8000:8000 agent
 # ...remember the network, the ports, the env vars,
 # in order, every time, on every machine.
 ```
@@ -31,10 +35,16 @@ docker run -d --name model --network agent-net ollama/ollama
 services:
   agent:
     build: .
+    ports:
+      - 8000:8000
   vectordb:
     image: qdrant/qdrant
   model:
     image: ollama/ollama
+```
+
+```bash
+docker compose up
 ```
 
 ---

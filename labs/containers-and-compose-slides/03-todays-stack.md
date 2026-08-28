@@ -11,14 +11,17 @@ An agent, a vector database, and a model server — three containers, one file.
 # Three containers, one `compose.yaml`
 
 :::stat{value="agent"}
+<br />
 FastAPI + LangGraph — the app logic, exposed over HTTP
 :::
 
 :::stat{value="vectordb"}
+<br />
 Qdrant — stores embeddings for retrieval
 :::
 
 :::stat{value="model"}
+<br />
 Ollama — serves the local model the agent calls
 :::
 
@@ -34,7 +37,7 @@ columns: 1 1
 <!-- region -->
 
 ```dockerfile filename="Dockerfile"
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 WORKDIR /app
 
@@ -70,6 +73,8 @@ columns: 3 2
 services:
   agent:
     build: .
+    ports:
+      - 8000:800
   vectordb:
     image: qdrant/qdrant
   model:
