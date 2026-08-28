@@ -28,4 +28,4 @@ jobs:
       # insights dashboard for ALL labs. Opt a single lab out with
       # `tracking: false` in its labspace.yaml. Leave it commented to deploy
       # with tracking disabled (labs stay fully static, no backend calls).
-      # pulse-endpoint: "https://pulse.example.com"
+      pulse-endpoint: https://pulse.dockerlab.me
